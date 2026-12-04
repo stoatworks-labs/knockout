@@ -35,6 +35,7 @@ MUTANTS=(
 	"source/Knockout.cpp|iy + ( -s * ux + c * uy )|iy + ( +s * ux + c * uy )|--transform|C++: the frame's centre turned the wrong way, - -> +"
 	"source/Knockout.cpp|+ f.zoomX - fx - f.offsetX;|+ f.zoomX - fx + f.offsetX;|--transform|C++: Position X the wrong way, - -> +"
 	"source/Knockout.cpp|reveal * ( steps - 1.0 + spread )|reveal * ( steps + 1.0 + spread )|--reveal|C++: Reveal two glyphs short at the top, - -> +"
+	"source/Knockout.cpp|&& instanceData == maskInstances|&& instanceData != maskInstances|--cache|C++: the mask kept only when the glyphs moved, = -> !"
 	"source/Knockout.cpp|const double room = 1.0 - 2.0 * MarginFromParam|const double room = 1.0 - 3.0 * MarginFromParam|--fit|C++: Margin taken half again, 2 -> 3"
 	"source/Knockout.cpp|SizeFromParam( params[ PT_SIZE ] ) * H / em;|SizeFromParam( params[ PT_SIZE ] ) * W / em;|--fit|C++: Size a share of the width, H -> W"
 	"source/Knockout.cpp|0.5 * f.rampPx + 1.0;|0.5 * f.rampPx - 1.0;|--edge|C++: each glyph's quad cut inside its edge, + -> -"

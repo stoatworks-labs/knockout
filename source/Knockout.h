@@ -47,6 +47,10 @@ struct FrameState
 	int lines   = 0;
 	std::vector< double > alphas;///< each glyph's reveal, in reading order
 
+	/// Since InitGL, the glyph pass drawn, and a frame's mask kept because
+	/// nothing it depends on had changed (never reset: the harness counts).
+	long maskDrawn = 0, maskKept = 0;
+
 	/// The screen pixel (y up, the raster's) a point of the setting lands on.
 	Vec2 ScreenFromLayout( Vec2 layout ) const;
 };
@@ -145,6 +149,15 @@ private:
 	std::vector< int > pieceFirst, pieceCount;
 	int uploadedOutlines = 0;
 	std::vector< float > instanceData;
+	std::vector< double > revealRank;
+	std::vector< int > revealShuffle;
+
+	//What the mask in `mask` was drawn from, to draw it only when that
+	//changes (ProcessOpenGL).
+	bool maskValid     = false;
+	GLuint maskTexture = 0;
+	std::vector< float > maskInstances;
+	float maskUniforms[ 12 ] = {};
 
 	FrameState frameState;
 	int testFlags = 0;

@@ -27,7 +27,10 @@
 namespace knockout::diag
 {
 
-/// Open the log file and record the plugin build, once per process.
+/// Make the log folder, open the log file and record the plugin build, once
+/// per process. InitGL calls it, never a constructor: a constructor must take
+/// microseconds and touch nothing on disk but the font scan. Lines logged
+/// before it are dropped.
 void init();
 
 void info( const std::string& message );

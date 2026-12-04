@@ -329,7 +329,7 @@ def check_wasm():
         if name.endswith(".h") and path not in recorded:
             print(f"FAIL  {path} is newer than the .wasm's manifest -- rebuild")
             problems += 1
-        if name.endswith(".cpp") and name != "EffectPlugin.cpp" and path not in recorded:
+        if name.endswith(".cpp") and name not in ("EffectPlugin.cpp", "ArenaPresets.cpp") and path not in recorded:
             print(f"FAIL  {path} is not compiled into the .wasm -- add it to build-wasm.sh's PLUGIN_SOURCES")
             problems += 1
     for output in OUTPUTS:

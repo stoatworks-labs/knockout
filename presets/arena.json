@@ -1,0 +1,123 @@
+{
+  "SW Knockout": {
+    "kind": "effect",
+    "uid": "KO01",
+    "keep": [
+      "Font",
+      "Fit",
+      "Size",
+      "Margin",
+      "Position X",
+      "Position Y",
+      "Rotation",
+      "Zoom",
+      "Zoom X",
+      "Zoom Y",
+      "Reveal",
+      "Reveal Spread",
+      "Reveal Order",
+      "Align",
+      "Line Spacing",
+      "Mix",
+      "Opacity"
+    ],
+    "presets": [
+      {
+        "name": "Stencil Black",
+        "params": {
+          "Mask": "Outside",
+          "Background": "Black",
+          "Weight": "Black",
+          "Italic": false,
+          "Grow": 0.5,
+          "Feather": 0.0,
+          "Outline": 0.0,
+          "Tracking": 0.25,
+          "Colour": 1.0,
+          "Colour_Green": 0.6,
+          "Colour_Blue": 0.1
+        }
+      },
+      {
+        "name": "Neon Outline",
+        "params": {
+          "Mask": "Inside",
+          "Background": "Black",
+          "Weight": "Bold",
+          "Italic": false,
+          "Grow": 0.5,
+          "Feather": 0.15,
+          "Outline": 0.15,
+          "Tracking": 0.3125,
+          "Colour": 1.0,
+          "Colour_Green": 0.6,
+          "Colour_Blue": 0.1
+        }
+      },
+      {
+        "name": "Soft Glow",
+        "params": {
+          "Mask": "Inside",
+          "Background": "Transparent",
+          "Weight": "Black",
+          "Italic": false,
+          "Grow": 0.6,
+          "Feather": 0.5,
+          "Outline": 0.0,
+          "Tracking": 0.25,
+          "Colour": 1.0,
+          "Colour_Green": 0.6,
+          "Colour_Blue": 0.1
+        }
+      },
+      {
+        "name": "Paper Cut",
+        "params": {
+          "Mask": "Outside",
+          "Background": "White",
+          "Weight": "Black",
+          "Italic": false,
+          "Grow": 0.5,
+          "Feather": 0.0,
+          "Outline": 0.0,
+          "Tracking": 0.3,
+          "Colour": 1.0,
+          "Colour_Green": 0.6,
+          "Colour_Blue": 0.1
+        }
+      },
+      {
+        "name": "Poster Italic",
+        "params": {
+          "Mask": "Inside",
+          "Background": "Colour",
+          "Weight": "Extra Bold",
+          "Italic": true,
+          "Grow": 0.5,
+          "Feather": 0.0,
+          "Outline": 0.0,
+          "Tracking": 0.1875,
+          "Colour": 1.0,
+          "Colour_Green": 0.6,
+          "Colour_Blue": 0.1
+        }
+      },
+      {
+        "name": "Thin Wide",
+        "params": {
+          "Mask": "Inside",
+          "Background": "Black",
+          "Weight": "Thin",
+          "Italic": false,
+          "Grow": 0.5,
+          "Feather": 0.0,
+          "Outline": 0.0,
+          "Tracking": 0.625,
+          "Colour": 1.0,
+          "Colour_Green": 0.6,
+          "Colour_Blue": 0.1
+        }
+      }
+    ]
+  }
+}

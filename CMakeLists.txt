@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 project(Knockout
-    VERSION 0.1.0
+    VERSION 0.1.1
     LANGUAGES CXX
 )
 
@@ -75,6 +75,8 @@ add_library(knockout_core OBJECT
     source/Shaders.cpp
     source/Knockout.h
     source/Knockout.cpp
+    source/ArenaPresets.h
+    source/ArenaPresets.cpp
 )
 
 target_include_directories(knockout_core PUBLIC source)
@@ -82,6 +84,13 @@ target_include_directories(knockout_core SYSTEM PRIVATE external/stb)
 target_link_libraries(knockout_core PUBLIC ffgl::sdk)
 target_compile_definitions(knockout_core PUBLIC KNOCKOUT_VERSION="${PROJECT_VERSION}")
 set_target_properties(knockout_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Arena-native presets (presets/arena/**.xml, built by arena_presets.py),
+# written into Resolume's preset folder on first load under a ledger keyed by
+# KO01. See source/ArenaPresets.h.
+# Anywhere but Resolume it writes nothing.
+include(cmake/ArenaPresets.cmake)
+arena_presets_embed(knockout_core "${CMAKE_CURRENT_SOURCE_DIR}/presets/arena" KO01)
 
 # On Windows/Linux the SDK headers we include pull in <GL/glew.h>. The SDK links
 # GLEW privately, so consumers need it too for the include path (and for the

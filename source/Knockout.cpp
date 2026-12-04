@@ -1,5 +1,7 @@
 #include "Knockout.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
 #include "GLState.h"
 #include "Shaders.h"
@@ -71,6 +73,18 @@ Vec2 FrameState::ScreenFromLayout( Vec2 l ) const
 }
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	knockout::diag::init();
+	knockout::diag::info( message );
+}
+} // namespace
+
 KnockoutPlugin::KnockoutPlugin()
 {
 	SetMinInputs( 1 );
@@ -185,14 +199,25 @@ KnockoutPlugin::KnockoutPlugin()
 		}
 		SetParamGroup( id, GroupOf( id ) );
 	}
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 //---------------------------------------------------------------------------
 FFResult KnockoutPlugin::InitGL( const FFGLViewportStruct* vp )
 {
+	//The log opens here, never in the constructor (which a host may run on
+	//a thread that is instantiating the next plugin): its folder is made
+	//with mkdir(2), not a shell (Diag.cpp).
 	diag::init();
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer="
 	            + glStringOrUnknown( GL_RENDERER ) + " version=" + glStringOrUnknown( GL_VERSION ) );
+	diag::info( "font list: " + std::to_string( InstalledFamilies().size() ) + " families, " + std::to_string( InstalledFaces().size() ) + " faces" );
+	//Compiling, the quad (whose ffglex scopes leave the vertex array and the
+	//array buffer at 0) and the tables all change the host's state.
+	HostGLState restore;
 
 	using namespace shaders;
 	const std::string glyphVertex = std::string( kVersion ) + kGlyphVertex;
@@ -219,14 +244,12 @@ FFResult KnockoutPlugin::InitGL( const FFGLViewportStruct* vp )
 	}
 	//A core profile draws nothing without a vertex array bound, even with no
 	//attributes: the glyph pass makes its quads from gl_VertexID.
-	GLint previousVAO = 0;
-	glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &previousVAO );
 	glGenVertexArrays( 1, &emptyVAO );
-	glBindVertexArray( static_cast< GLuint >( previousVAO ) );
 	createBufferTexture( pieceBuffer, pieceTexture );
 	createBufferTexture( instanceBuffer, instanceTexture );
 	uploadedOutlines = 0;
 	piecesDirty      = true;
+	maskValid        = false;
 
 	diag::info( "initialised" );
 	return CFFGLPlugin::InitGL( vp );
@@ -378,6 +401,9 @@ void KnockoutPlugin::uploadPieces()
 	if( data.empty() )
 		data.assign( 8, 0.0f );
 	fillBuffer( pieceBuffer, data, GL_STATIC_DRAW );
+	//The instances index this table, so the same instances over a new table
+	//are a new mask.
+	maskValid         = false;
 	uploadedOutlines  = static_cast< int >( outlines.size() );
 	frameState.pieces = at;
 	piecesDirty       = false;
@@ -397,8 +423,8 @@ FFResult KnockoutPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 		return FF_FAIL;
 	const FFGLTextureStruct* input = pgl->inputTextures[ 0 ];
 
-	ScopedGLState restore;
-	const GLint* hostViewport = restore.saved.viewport;
+	HostGLState restore;
+	const GLint* hostViewport = restore.viewport;
 	const int width           = static_cast< int >( input->Width );
 	const int height          = static_cast< int >( input->Height );
 	if( width <= 0 || height <= 0 )
@@ -471,11 +497,14 @@ FFResult KnockoutPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	// Reveal: each glyph's rank in the order, and its alpha.
 	//-------------------------------------------------------------------
 	const int n = static_cast< int >( setting.glyphs.size() );
-	std::vector< double > rank( static_cast< size_t >( n ), 0.0 );
+	//Members, so a frame allocates nothing once their capacity is reached.
+	std::vector< double >& rank = revealRank;
+	rank.assign( static_cast< size_t >( n ), 0.0 );
 	const Order order = static_cast< Order >( OptionIndex( params[ PT_REVEAL_ORDER ], static_cast< int >( Order::Count ) ) );
 	if( order == Order::Random )
 	{
-		std::vector< int > shuffled( static_cast< size_t >( n ) );
+		std::vector< int >& shuffled = revealShuffle;
+		shuffled.resize( static_cast< size_t >( n ) );
 		std::iota( shuffled.begin(), shuffled.end(), 0 );
 		for( int i = n - 1; i > 0; --i )
 			std::swap( shuffled[ static_cast< size_t >( i ) ], shuffled[ pcg( static_cast< uint32_t >( i ) * 0x9E3779B9u ) % static_cast< uint32_t >( i + 1 ) ] );
@@ -563,12 +592,46 @@ FFResult KnockoutPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	if( !mask.Ensure( width, height, { GL_R16F, 1, false, false, false } ) )
 	{
 		diag::error( "the mask buffer would not allocate" );
+		maskValid = false;
 		return FF_FAIL;
 	}
+	//The mask depends on nothing but the instances, the uniforms below, the
+	//table of pieces and the raster -- never the clip -- so a frame that
+	//would draw the same mask again keeps the one it has. Resolume draws
+	//each instant two or more times (preview, output, thumbnails), and text
+	//mostly holds still: the glyph pass is most of a frame's cost.
+	const float uniforms[] = { static_cast< float >( W ),
+		                       static_cast< float >( H ),
+		                       static_cast< float >( c / f.unitPx ),
+		                       static_cast< float >( s / f.unitPx ),
+		                       static_cast< float >( fx ),
+		                       static_cast< float >( fy ),
+		                       static_cast< float >( f.unitPx ),
+		                       static_cast< float >( reach ),
+		                       static_cast< float >( f.rampPx ),
+		                       static_cast< float >( f.growPx ),
+		                       static_cast< float >( f.outlinePx ),
+		                       static_cast< float >( testFlags & ( shaders::kEvenOdd | shaders::kAllPieces ) ) };
+	static_assert( sizeof( uniforms ) == sizeof( maskUniforms ), "the mask's key and its uniforms disagree" );
+	const bool sameMask = maskValid && mask.Texture() == maskTexture && instanceData == maskInstances
+	                      && std::memcmp( uniforms, maskUniforms, sizeof( uniforms ) ) == 0;
+	if( sameMask )
+		++f.maskKept;
+	else
+	{
+		maskValid   = true;
+		maskTexture = mask.Texture();
+		maskInstances.assign( instanceData.begin(), instanceData.end() );
+		std::memcpy( maskUniforms, uniforms, sizeof( uniforms ) );
+		++f.maskDrawn;
+	}
 	mask.Bind();
-	glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-	glClear( GL_COLOR_BUFFER_BIT );
-	if( f.drawn > 0 )
+	if( !sameMask )
+	{
+		glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+		glClear( GL_COLOR_BUFFER_BIT );
+	}
+	if( !sameMask && f.drawn > 0 )
 	{
 		fillBuffer( instanceBuffer, instanceData, GL_STREAM_DRAW );
 		ScopedShaderBinding shader( glyphShader.GetGLID() );
@@ -634,7 +697,6 @@ FFResult KnockoutPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 		sh.Set( "MixAmount", std::clamp( params[ PT_MIX ], 0.0f, 1.0f ) );
 		sh.Set( "ViewOrigin", static_cast< float >( hostViewport[ 0 ] ), static_cast< float >( hostViewport[ 1 ] ) );
 		quad.Draw();
-		unbindTextureUnits( 2 );
 	}
 	return FF_SUCCESS;
 }
@@ -661,6 +723,7 @@ void KnockoutPlugin::releaseBuffers()
 
 FFResult KnockoutPlugin::DeInitGL()
 {
+	HostGLState restore;
 	glyphShader.FreeGLResources();
 	compositeShader.FreeGLResources();
 	quad.Release();
@@ -668,6 +731,7 @@ FFResult KnockoutPlugin::DeInitGL()
 	releaseBuffers();
 	uploadedOutlines = 0;
 	piecesDirty      = true;
+	maskValid        = false;
 	return FF_SUCCESS;
 }
 

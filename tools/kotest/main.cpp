@@ -16,6 +16,11 @@
         kotest --script cues              the fleet's cue format
         kotest --offline                  the checks that need no GL context
         kotest --coverage --zoom ...      one or more GL checks; --all for all
+        kotest --cache                    the mask drawn again only when it
+                                          would change (a repeat draw keeps it)
+        kotest --construct                the constructor's cost and disk; its
+                                          own process (add --system-fonts to
+                                          time this Mac's font scan)
         kotest --negative                 the wrong models, each of which a
                                           check must catch
         kotest --system-fonts --real      the checks against this Mac's fonts
@@ -74,6 +79,8 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <sys/stat.h>
+#include <ctime>
 #include <unistd.h>
 #include <vector>
 
@@ -1760,6 +1767,8 @@ void checkComposite( int flags )
 			}
 }
 
+void checkHostBindings( int flags );
+
 /// --state: the host's GL state comes back as it went in.
 void checkState( int flags )
 {
@@ -1820,6 +1829,7 @@ void checkState( int flags )
 	glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
 	const GLenum error = glGetError();
 	Check( error == GL_NO_ERROR, fmt( "no GL error (0x%04x)", error ) );
+	checkHostBindings( flags );
 }
 
 /// --resize: the host's raster changes under a running instance.
@@ -1838,6 +1848,433 @@ void checkResize( int flags )
 		const Difference d = compare( rig.Mask(), predictMask( rig, specSet( U"HOX" ) ), rig.width );
 		Check( ok && d.worst < kCoverageTolerance, fmt( "%dx%d: %s", size.first, size.second, describe( d ).c_str() ) );
 	}
+}
+
+//---------------------------------------------------------------------------
+// --state, over a host that has its own bindings: what InitGL, each draw and
+// DeInitGL leave behind, item by item, and the picture against a clean run.
+//---------------------------------------------------------------------------
+struct GLSnapshot
+{
+	GLint program = 0, vao = 0, arrayBuffer = 0, textureBuffer = 0, unpackBuffer = 0, packBuffer = 0;
+	GLint active = 0, drawFB = 0, readFB = 0, viewport[ 4 ] = {};
+	GLint tex2D[ 4 ] = {}, texBuf[ 4 ] = {};
+	GLint src = 0, dst = 0, srcA = 0, dstA = 0, eq = 0, eqA = 0;
+	GLint unpackAlign = 0, packAlign = 0, unpackRow = 0, packRow = 0;
+	GLboolean blend = 0, depth = 0, scissor = 0, cull = 0, mask[ 4 ] = {};
+	GLfloat clear[ 4 ] = {};
+
+	void Capture()
+	{
+		glGetIntegerv( GL_CURRENT_PROGRAM, &program );
+		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &vao );
+		glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &arrayBuffer );
+		glGetIntegerv( GL_TEXTURE_BUFFER, &textureBuffer );
+		glGetIntegerv( GL_PIXEL_UNPACK_BUFFER_BINDING, &unpackBuffer );
+		glGetIntegerv( GL_PIXEL_PACK_BUFFER_BINDING, &packBuffer );
+		glGetIntegerv( GL_ACTIVE_TEXTURE, &active );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &drawFB );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &readFB );
+		glGetIntegerv( GL_VIEWPORT, viewport );
+		for( int u = 0; u < 4; ++u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &tex2D[ u ] );
+			glGetIntegerv( GL_TEXTURE_BINDING_BUFFER, &texBuf[ u ] );
+		}
+		glActiveTexture( static_cast< GLenum >( active ) );
+		glGetIntegerv( GL_BLEND_SRC_RGB, &src );
+		glGetIntegerv( GL_BLEND_DST_RGB, &dst );
+		glGetIntegerv( GL_BLEND_SRC_ALPHA, &srcA );
+		glGetIntegerv( GL_BLEND_DST_ALPHA, &dstA );
+		glGetIntegerv( GL_BLEND_EQUATION_RGB, &eq );
+		glGetIntegerv( GL_BLEND_EQUATION_ALPHA, &eqA );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &unpackAlign );
+		glGetIntegerv( GL_PACK_ALIGNMENT, &packAlign );
+		glGetIntegerv( GL_UNPACK_ROW_LENGTH, &unpackRow );
+		glGetIntegerv( GL_PACK_ROW_LENGTH, &packRow );
+		blend   = glIsEnabled( GL_BLEND );
+		depth   = glIsEnabled( GL_DEPTH_TEST );
+		scissor = glIsEnabled( GL_SCISSOR_TEST );
+		cull    = glIsEnabled( GL_CULL_FACE );
+		glGetBooleanv( GL_COLOR_WRITEMASK, mask );
+		glGetFloatv( GL_COLOR_CLEAR_VALUE, clear );
+	}
+
+	/// The items that differ from `o`, by name; empty when none do.
+	std::string Differences( const GLSnapshot& o ) const
+	{
+		std::string out;
+		auto item = [ & ]( bool same, const char* name ) {
+			if( !same )
+				out += ( out.empty() ? "" : ", " ) + std::string( name );
+		};
+		item( program == o.program, "program" );
+		item( vao == o.vao, "vertex array" );
+		item( arrayBuffer == o.arrayBuffer, "array buffer" );
+		item( textureBuffer == o.textureBuffer, "texture buffer binding" );
+		item( unpackBuffer == o.unpackBuffer && packBuffer == o.packBuffer, "pixel pack/unpack buffer" );
+		item( active == o.active, "active unit" );
+		item( drawFB == o.drawFB, "draw framebuffer" );
+		item( readFB == o.readFB, "read framebuffer" );
+		item( std::equal( viewport, viewport + 4, o.viewport ), "viewport" );
+		for( int u = 0; u < 4; ++u )
+		{
+			item( tex2D[ u ] == o.tex2D[ u ], u == 0 ? "unit 0 texture" : u == 1 ? "unit 1 texture" : u == 2 ? "unit 2 texture" : "unit 3 texture" );
+			item( texBuf[ u ] == o.texBuf[ u ], u == 0 ? "unit 0 buffer texture" : u == 1 ? "unit 1 buffer texture" : u == 2 ? "unit 2 buffer texture" : "unit 3 buffer texture" );
+		}
+		item( src == o.src && dst == o.dst && srcA == o.srcA && dstA == o.dstA, "blend function" );
+		item( eq == o.eq && eqA == o.eqA, "blend equation" );
+		item( unpackAlign == o.unpackAlign && packAlign == o.packAlign && unpackRow == o.unpackRow && packRow == o.packRow, "pixel store" );
+		item( blend == o.blend && depth == o.depth && scissor == o.scissor && cull == o.cull, "blend/depth/scissor/cull" );
+		item( std::equal( mask, mask + 4, o.mask ), "colour mask" );
+		item( std::equal( clear, clear + 4, o.clear ), "clear colour" );
+		return out;
+	}
+};
+
+GLuint linkTrivialProgram()
+{
+	const char* vs = "#version 410 core\nvoid main() { gl_Position = vec4( 0.0 ); }\n";
+	const char* fs = "#version 410 core\nout vec4 c;\nvoid main() { c = vec4( 1.0 ); }\n";
+	const GLuint v = glCreateShader( GL_VERTEX_SHADER ), f = glCreateShader( GL_FRAGMENT_SHADER );
+	glShaderSource( v, 1, &vs, nullptr );
+	glShaderSource( f, 1, &fs, nullptr );
+	glCompileShader( v );
+	glCompileShader( f );
+	const GLuint p = glCreateProgram();
+	glAttachShader( p, v );
+	glAttachShader( p, f );
+	glLinkProgram( p );
+	glDeleteShader( v );
+	glDeleteShader( f );
+	return p;
+}
+
+void checkHostBindings( int flags )
+{
+	Section( "state: over a host with its own bindings, InitGL, three draws and DeInitGL each hand them back" );
+	Rig ref;
+	if( !ref.Init( kW, kH, nullptr, flags ) )
+		return Check( false, "init" );
+	ref.Text( PT_TEXT, "HOX" );
+	ref.Render( 1 );
+	const Floats clean = ref.Output();
+
+	Rig rig;
+	if( !rig.attach( kW, kH, nullptr ) )
+		return Check( false, "attach" );
+	//The host's own: a program, a vertex array with an array buffer, a 2D
+	//texture on each of units 0-3 with unit 2 active, a buffer texture on
+	//unit 3, a texture buffer and a pixel unpack buffer bound, its draw and
+	//read framebuffers apart, odd pixel storage, blending with a reversed
+	//equation, a scissor box, its own clear colour.
+	const GLuint program = linkTrivialProgram();
+	GLuint vao = 0, buffers[ 3 ] = {}, textures[ 5 ] = {}, readFB = 0;
+	glGenVertexArrays( 1, &vao );
+	glGenBuffers( 3, buffers );
+	glGenTextures( 5, textures );
+	glGenFramebuffers( 1, &readFB );
+	const float texel[ 4 ] = { 0.1f, 0.2f, 0.3f, 1.0f };
+	for( int u = 0; u < 4; ++u )
+	{
+		glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+		glBindTexture( GL_TEXTURE_2D, textures[ u ] );
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_FLOAT, texel );
+	}
+	glBindFramebuffer( GL_FRAMEBUFFER, readFB );
+	glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textures[ 0 ], 0 );
+	glBindBuffer( GL_TEXTURE_BUFFER, buffers[ 1 ] );
+	glBufferData( GL_TEXTURE_BUFFER, 16, texel, GL_STATIC_DRAW );
+	glActiveTexture( GL_TEXTURE3 );
+	glBindTexture( GL_TEXTURE_BUFFER, textures[ 4 ] );
+	glTexBuffer( GL_TEXTURE_BUFFER, GL_RGBA32F, buffers[ 1 ] );
+	glActiveTexture( GL_TEXTURE2 );
+	glUseProgram( program );
+	glBindVertexArray( vao );
+	glBindBuffer( GL_ARRAY_BUFFER, buffers[ 0 ] );
+	glBufferData( GL_ARRAY_BUFFER, 16, texel, GL_STATIC_DRAW );
+	glBindBuffer( GL_PIXEL_UNPACK_BUFFER, buffers[ 2 ] );
+	glBufferData( GL_PIXEL_UNPACK_BUFFER, 16, texel, GL_STATIC_DRAW );
+	glBindFramebuffer( GL_DRAW_FRAMEBUFFER, rig.outputFBO );
+	glBindFramebuffer( GL_READ_FRAMEBUFFER, readFB );
+	glViewport( 0, 0, kW, kH );
+	glPixelStorei( GL_UNPACK_ALIGNMENT, 8 );
+	glPixelStorei( GL_PACK_ALIGNMENT, 2 );
+	glPixelStorei( GL_UNPACK_ROW_LENGTH, 7 );
+	glPixelStorei( GL_PACK_ROW_LENGTH, 5 );
+	glEnable( GL_BLEND );
+	glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO );
+	glBlendEquation( GL_FUNC_REVERSE_SUBTRACT );
+	glEnable( GL_SCISSOR_TEST );
+	glScissor( 3, 3, 5, 5 );
+	glClearColor( 0.25f, 0.5f, 0.75f, 1.0f );
+	while( glGetError() != GL_NO_ERROR )
+	{
+	}
+	GLSnapshot host;
+	host.Capture();
+
+	FFGLViewportStruct viewport = {};
+	viewport.width              = kW;
+	viewport.height             = kH;
+	const bool initialised      = rig.plugin.InitGL( &viewport ) == FF_SUCCESS;
+	GLSnapshot after;
+	after.Capture();
+	std::string differs = after.Differences( host );
+	Check( initialised && differs.empty(), "InitGL: " + ( differs.empty() ? std::string( "everything as the host left it" ) : "changed " + differs ) );
+	rig.plugin.SetTestFlagsForTest( flags );
+	if( !g_systemFonts )
+		rig.plugin.SetFloatParameter( PT_WEIGHT, 3.0f );
+	rig.Text( PT_TEXT, "HOX" );
+	int left = 0;
+	std::string first;
+	bool drew = true;
+	for( int i = 0; i < 3; ++i )
+	{
+		drew = drew && rig.plugin.ProcessOpenGL( &rig.process ) == FF_SUCCESS;
+		after.Capture();
+		differs = after.Differences( host );
+		if( !differs.empty() )
+		{
+			++left;
+			if( first.empty() )
+				first = differs;
+		}
+	}
+	Check( drew && left == 0, fmt( "draws: %d of 3 changed the host's state%s", left, first.empty() ? "" : ( " (" + first + ")" ).c_str() ) );
+	const GLenum drawError = glGetError();
+	Check( drawError == GL_NO_ERROR, fmt( "no GL error from InitGL or the draws (0x%04x)", drawError ) );
+	rig.plugin.DeInitGL();
+	after.Capture();
+	differs = after.Differences( host );
+	Check( differs.empty(), "DeInitGL: " + ( differs.empty() ? std::string( "everything as the host left it" ) : "changed " + differs ) );
+
+	//Back to a plain host to read the picture.
+	glUseProgram( 0 );
+	glBindVertexArray( 0 );
+	glBindBuffer( GL_ARRAY_BUFFER, 0 );
+	glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
+	glBindBuffer( GL_TEXTURE_BUFFER, 0 );
+	glActiveTexture( GL_TEXTURE3 );
+	glBindTexture( GL_TEXTURE_BUFFER, 0 );
+	for( int u = 3; u >= 0; --u )
+	{
+		glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+		glBindTexture( GL_TEXTURE_2D, 0 );
+	}
+	glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+	glPixelStorei( GL_PACK_ALIGNMENT, 4 );
+	glPixelStorei( GL_UNPACK_ROW_LENGTH, 0 );
+	glPixelStorei( GL_PACK_ROW_LENGTH, 0 );
+	glDisable( GL_BLEND );
+	glBlendFunc( GL_ONE, GL_ZERO );
+	glBlendEquation( GL_FUNC_ADD );
+	glDisable( GL_SCISSOR_TEST );
+	const Floats dirty = rig.Output();
+	size_t differ      = 0;
+	for( size_t i = 0; i < dirty.size(); i += 4 )
+		differ += ( dirty[ i ] != clean[ i ] || dirty[ i + 1 ] != clean[ i + 1 ] || dirty[ i + 2 ] != clean[ i + 2 ] || dirty[ i + 3 ] != clean[ i + 3 ] ) ? 1 : 0;
+	Check( differ == 0, fmt( "the picture drawn over that host is a clean run's, bit for bit (%zu of %zu pixels differ)", differ, dirty.size() / 4 ) );
+	glDeleteProgram( program );
+	glDeleteVertexArrays( 1, &vao );
+	glDeleteBuffers( 3, buffers );
+	glDeleteTextures( 5, textures );
+	glDeleteFramebuffers( 1, &readFB );
+	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	while( glGetError() != GL_NO_ERROR )
+	{
+	}
+}
+
+//---------------------------------------------------------------------------
+// --cache: the mask is drawn when what it depends on changes, and only then.
+// Resolume draws each instant two or more times (preview, output,
+// thumbnails), and text mostly holds still; up to 0.1.0 every call drew the
+// glyph pass again. A kept mask must be exactly the mask a fresh instance
+// draws, so every step is compared, bit for bit, with one.
+//---------------------------------------------------------------------------
+void checkCache( int flags )
+{
+	Section( "cache: the mask drawn again only when something it depends on changed" );
+	const Floats card = colourCard( kW, kH );
+	Rig rig;
+	rig.floatClip = true;
+	if( !rig.Init( kW, kH, &card, flags ) )
+		return Check( false, "init" );
+	rig.Text( PT_TEXT, "HOX" );
+	rig.Render( 1 );
+	const long before = rig.plugin.LastFrame().maskDrawn;
+	rig.Render( 8 );
+	const long held = rig.plugin.LastFrame().maskDrawn - before;
+	Check( held == 0, fmt( "nothing changed, eight draws: the glyph pass drawn %ld times (0 wanted), %ld kept", held, rig.plugin.LastFrame().maskKept ) );
+
+	struct Step
+	{
+		std::string setting;
+		bool maskChanges;
+	};
+	const std::vector< Step > steps = {
+		{ "Text=HXO", true },
+		{ "Mask=Outside", false },
+		{ "Background=Colour", false },
+		{ "Colour=0.3", false },
+		{ "Mix=0.5", false },
+		{ fmt( "Rotation=%.9g", ParamFromRotation( 12.0 ) ), true },
+		{ fmt( "Zoom=%.9g", ParamFromZoom( 3.0 ) ), true },
+		{ "Zoom X=0.3", true },
+		{ fmt( "Position X=%.9g", ParamFromPosition( 0.05 ) ), true },
+		{ fmt( "Grow=%.9g", ParamFromGrow( 0.02 ) ), true },
+		{ "Feather=0.2", true },
+		{ fmt( "Outline=%.9g", ParamFromOutline( 0.03 ) ), true },
+		{ "Reveal=0.5", true },
+		{ "Reveal Order=Random", true },
+		{ fmt( "Tracking=%.9g", ParamFromTracking( 0.1 ) ), true },
+		{ "Weight=Bold", true },
+		{ "Font Name=Knockout Twin", true },
+		{ "Fit=Height", true },
+		{ "Margin=0.2", true },
+	};
+	std::vector< std::string > applied;
+	int wrongCount = 0, wrongPicture = 0, exactSteps = 0;
+	double worstStep = 0.0;
+	std::string firstWrong;
+	for( const Step& step : steps )
+	{
+		std::string error;
+		applySetting( rig.plugin, step.setting, error );
+		applied.push_back( step.setting );
+		const long drawnBefore = rig.plugin.LastFrame().maskDrawn;
+		rig.Render( 3 );
+		const long drawn = rig.plugin.LastFrame().maskDrawn - drawnBefore;
+		const Floats out = rig.Output(), mask = rig.Mask();
+		Rig fresh;
+		fresh.floatClip = true;
+		fresh.Init( kW, kH, &card, flags );
+		fresh.Text( PT_TEXT, "HOX" );
+		applyAll( fresh.plugin, applied );
+		fresh.Render( 1 );
+		const Floats freshOut = fresh.Output(), freshMask = fresh.Mask();
+		//Bit for bit on this GPU. Apple's software renderer gives a running
+		//instance and a fresh one masks a few 1e-5 apart after some changes,
+		//with or without the cache (0.1.0 does it too, drawing every frame),
+		//so the gate is 1e-4, a fortieth of an 8-bit level; a stale mask is
+		//out by whole edges.
+		double stepWorst = 0.0;
+		for( size_t i = 0; i < mask.size(); ++i )
+			stepWorst = std::max( stepWorst, static_cast< double >( std::fabs( mask[ i ] - freshMask[ i ] ) ) );
+		for( size_t i = 0; i < out.size(); ++i )
+			stepWorst = std::max( stepWorst, static_cast< double >( std::fabs( out[ i ] - freshOut[ i ] ) ) );
+		worstStep  = std::max( worstStep, stepWorst );
+		exactSteps += stepWorst == 0.0 ? 1 : 0;
+		const bool same = stepWorst < 1e-4;
+		const long want = step.maskChanges ? 1 : 0;
+		if( drawn != want || !same )
+		{
+			if( drawn != want )
+				++wrongCount;
+			if( !same )
+				++wrongPicture;
+			if( firstWrong.empty() )
+				firstWrong = fmt( " (first: %s drew the mask %ld times, %s)", step.setting.c_str(), drawn, same ? "same picture" : "a different picture" );
+		}
+	}
+	Check( wrongCount == 0, fmt( "%zu changes, three draws each: the mask drawn once after each of the %d that move it and never after the 4 that only "
+	                             "recomposite; %d wrong%s",
+	                             steps.size(), static_cast< int >( steps.size() ) - 4, wrongCount, firstWrong.c_str() ) );
+	Check( wrongPicture == 0, fmt( "after every change, mask and output are a fresh instance's: %d of %zu bit for bit, the worst %.2g apart (%d past 1e-4)",
+	                               exactSteps, steps.size(), worstStep, wrongPicture ) );
+
+	//A new raster, and InitGL again, are new masks.
+	const long r0 = rig.plugin.LastFrame().maskDrawn;
+	bool ok       = rig.Resize( 333, 177, nullptr ) && rig.Render( 2 );
+	const long r1 = rig.plugin.LastFrame().maskDrawn;
+	rig.plugin.DeInitGL();
+	FFGLViewportStruct viewport = {};
+	viewport.width              = 333;
+	viewport.height             = 177;
+	ok                          = ok && rig.plugin.InitGL( &viewport ) == FF_SUCCESS && rig.Render( 2 );
+	const long r2               = rig.plugin.LastFrame().maskDrawn;
+	Check( ok && r1 - r0 == 1 && r2 - r1 == 1, fmt( "a resize drew it once (%ld), DeInitGL and InitGL once more (%ld)", r1 - r0, r2 - r1 ) );
+}
+
+//---------------------------------------------------------------------------
+// --construct: what a constructor costs and touches. Arena 7.29 deinitialises
+// a plugin on another thread while instantiating the next, and the SDK's
+// prototype is deleted mid-instantiateGL behind a slow constructor. Up to
+// 0.1.0 the log folder was made by `mkdir -p '<folder>'` through std::system
+// (a shell forked inside the host, and a quote in the path ended its quoting,
+// so no folder and no log). Its own process, so the first constructor timed
+// is the process's first: the one that reads the installed fonts' names for
+// the Font list, which can only be declared there (once per process).
+//---------------------------------------------------------------------------
+bool isDirectory( const std::string& path )
+{
+	struct stat st {};
+	return ::stat( path.c_str(), &st ) == 0 && S_ISDIR( st.st_mode );
+}
+
+void checkConstruct()
+{
+	Section( "construct: constructors take microseconds after the font scan, make nothing on disk; InitGL makes the log folder" );
+	const char* tmp  = std::getenv( "TMPDIR" );
+	std::string base = std::string( tmp && *tmp ? tmp : "/tmp/" );
+	if( base.back() != '/' )
+		base += '/';
+	base += "kotest-construct-XXXXXX";
+	std::vector< char > name( base.begin(), base.end() );
+	name.push_back( '\0' );
+	if( ::mkdtemp( name.data() ) == nullptr )
+		return Check( false, "could not make a scratch folder" );
+	const std::string root   = name.data();
+	const std::string plain  = root + "/plain/logs";
+	const std::string quoted = root + "/Operator's \"show\" Mac/logs";
+	::setenv( "KNOCKOUT_LOG_DIR", plain.c_str(), 1 );
+
+	using Clock     = std::chrono::steady_clock;
+	auto elapsed    = []( Clock::time_point from ) { return std::chrono::duration< double, std::milli >( Clock::now() - from ).count(); };
+	auto start      = Clock::now();
+	auto* first     = new KnockoutPlugin();
+	const double t1 = elapsed( start );
+	double worst    = 0.0;
+	for( int i = 0; i < 5; ++i )
+	{
+		start = Clock::now();
+		delete new KnockoutPlugin();
+		worst = std::max( worst, elapsed( start ) );
+	}
+	const bool made = isDirectory( root + "/plain" );
+	Check( t1 < 250.0, fmt( "the first constructor, which reads the installed fonts' names for the Font list "
+	                        "(%zu families, %zu faces, once per process): %.1f ms",
+	                        InstalledFamilies().size(), InstalledFaces().size(), t1 ) );
+	Check( worst < 1.0, fmt( "five constructors after it: the slowest %.3f ms, under 1", worst ) );
+	Check( !made, fmt( "the constructors made no folder (the log's is InitGL's): %s", made ? "one was made" : "none" ) );
+
+	CGLContextObj context = createContext();
+	if( context == nullptr )
+		return Check( false, "no GL 4.1 context" );
+	::setenv( "KNOCKOUT_LOG_DIR", quoted.c_str(), 1 );
+	FFGLViewportStruct viewport = {};
+	viewport.width = viewport.height = 16;
+	bool logged                      = false;
+	if( first->InitGL( &viewport ) == FF_SUCCESS )
+	{
+		char day[ 32 ];
+		const std::time_t now = std::time( nullptr );
+		std::tm local {};
+		localtime_r( &now, &local );
+		std::strftime( day, sizeof( day ), "%Y-%m-%d", &local );
+		std::ifstream in( quoted + "/knockout." + day + ".log" );
+		std::stringstream text;
+		text << in.rdbuf();
+		logged = text.str().find( "plugin loaded build=" ) != std::string::npos;
+		first->DeInitGL();
+	}
+	Check( isDirectory( quoted ) && logged, "InitGL made a log folder with quotes in its path, and wrote the build line there" );
+	delete first;
+	CGLSetCurrentContext( nullptr );
+	CGLDestroyContext( context );
+	std::system( ( "rm -rf '" + root + "'" ).c_str() );
 }
 
 /// The Font list's element values: what a host saves for a picked family,
@@ -2291,7 +2728,7 @@ void checkReal( int flags )
 /// --bench: what a frame costs on this GPU.
 void runBench()
 {
-	Section( "bench: milliseconds a frame, GPU finished" );
+	Section( "bench: GPU milliseconds a frame (timer queries), the output clear included" );
 	struct Case
 	{
 		const char* what;
@@ -2315,12 +2752,31 @@ void runBench()
 			rig.Render( 3 );
 			glFinish();
 			const int frames = 30;
-			const auto start = std::chrono::steady_clock::now();
-			rig.Render( frames );
-			glFinish();
-			const double ms = std::chrono::duration< double, std::milli >( std::chrono::steady_clock::now() - start ).count() / frames;
-			std::printf( "  %-32s %4dx%-4d  %7.2f ms  (%d glyphs, %d pieces)\n", c.what, size.first, size.second, ms, rig.plugin.LastFrame().glyphs,
-			             rig.plugin.LastFrame().pieces );
+			//Held: the same picture drawn again, as Resolume does several
+			//times an instant. Moving: Rotation nudged every frame, so the
+			//mask is drawn every frame. GPU time from a timer query round
+			//each frame: a batch timed by the wall clock let the driver fold
+			//frames nobody read into one.
+			auto gpuFrame = [ & ]( bool move, int i ) {
+				if( move )
+					rig.Set( PT_ROTATION, 0.5f + ( i % 2 ? 1e-4f : -1e-4f ) );
+				GLuint query = 0;
+				glGenQueries( 1, &query );
+				glBeginQuery( GL_TIME_ELAPSED, query );
+				rig.Render( 1 );
+				glEndQuery( GL_TIME_ELAPSED );
+				GLuint64 ns = 0;
+				glGetQueryObjectui64v( query, GL_QUERY_RESULT, &ns );
+				glDeleteQueries( 1, &query );
+				return static_cast< double >( ns ) * 1e-6;
+			};
+			double held = 0.0, moving = 0.0;
+			for( int i = 0; i < frames; ++i )
+				held += gpuFrame( false, i ) / frames;
+			for( int i = 0; i < frames; ++i )
+				moving += gpuFrame( true, i ) / frames;
+			std::printf( "  %-32s %4dx%-4d  %7.2f ms held  %7.2f ms moving  (%d glyphs, %d pieces)\n", c.what, size.first, size.second, held, moving,
+			             rig.plugin.LastFrame().glyphs, rig.plugin.LastFrame().pieces );
 		}
 }
 
@@ -2539,7 +2995,8 @@ void usage()
 	std::fprintf( stderr, "usage: kotest [--system-fonts] [--size WxH] [--set Name=Value]... [--at N Name=Value]... [--frames N]\n"
 	                      "              [--out file.png | --pipe | --list] [--script cues]\n"
 	                      "       kotest --offline | --all | --negative | --coverage --zoom --edge --overlap --winding --layout --fit\n"
-	                      "              --transform --reveal --composite --state --resize --fonts --text --stb --controls\n"
+	                      "              --transform --reveal --composite --state --resize --fonts --text --stb --controls --cache\n"
+	                      "       kotest [--system-fonts] --construct    (its own process: run it alone)\n"
 	                      "       kotest --system-fonts --real | --bench\n" );
 }
 } // namespace
@@ -2554,7 +3011,8 @@ int main( int argc, char** argv )
 	std::vector< std::string > settings, checks;
 	std::vector< Timed > timed;
 	const char* const kChecks[] = { "--coverage", "--zoom",  "--edge",   "--overlap", "--winding", "--layout", "--fit",      "--transform", "--reveal",
-		                            "--composite", "--state", "--resize", "--fonts",   "--text",    "--stb",    "--controls", "--real",      "--bench" };
+		                            "--composite", "--state", "--resize", "--fonts",   "--text",    "--stb",    "--controls", "--real",      "--bench",
+		                            "--cache",     "--construct" };
 	for( int i = 1; i < argc; ++i )
 	{
 		const std::string a = argv[ i ];
@@ -2614,6 +3072,15 @@ int main( int argc, char** argv )
 	//Before anything scans: the fixtures, unless this run is about the OS's.
 	if( !g_systemFonts && std::getenv( "KNOCKOUT_FONT_DIR" ) == nullptr )
 		setenv( "KNOCKOUT_FONT_DIR", KNOCKOUT_FIXTURES, 1 );
+
+	//Its own process, before any other constructor: the first is the one
+	//that pays for the font scan.
+	if( std::find( checks.begin(), checks.end(), "--construct" ) != checks.end() )
+	{
+		checkConstruct();
+		std::printf( "\n  %s (%d checks, %d failed)\n", g_failures == 0 ? "PASS" : "FAIL", g_checks, g_failures );
+		return g_failures == 0 ? 0 : 1;
+	}
 
 	if( offline )
 	{
@@ -2738,6 +3205,8 @@ int main( int argc, char** argv )
 			checkStb( 0 );
 		if( wants( "--controls" ) && !g_systemFonts )
 			checkControls( 0 );
+		if( wants( "--cache" ) && !g_systemFonts )
+			checkCache( 0 );
 		//Against this Mac's fonts, and the bench: asked for by name only.
 		if( std::find( checks.begin(), checks.end(), "--real" ) != checks.end() )
 			checkReal( 0 );

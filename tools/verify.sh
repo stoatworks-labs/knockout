@@ -176,7 +176,7 @@ step "Checks (this Mac's GPU)"
 #---------------------------------------------------------------------------
 # Every claim the README makes, in the order the README makes them. They run
 # on the test fonts (tools/fixtures), whose every glyph is known exactly.
-CHECKS="coverage zoom edge overlap winding layout fit transform reveal composite state resize fonts text stb controls"
+CHECKS="coverage zoom edge overlap winding layout fit transform reveal composite state resize fonts text stb controls cache"
 for check in $CHECKS; do
 	if out=$( "$KOTEST" --$check 2>&1 ); then
 		printf '   ok   kotest --%s: %s checks\n' "$check" "$( printf '%s\n' "$out" | grep -c '^  ok' )"
@@ -185,6 +185,21 @@ for check in $CHECKS; do
 		fail "kotest --$check"
 	fi
 done
+
+#---------------------------------------------------------------------------
+step "Load cost"
+#---------------------------------------------------------------------------
+# A constructor must take microseconds: Arena 7.29 deinitialises a plugin on
+# another thread while instantiating the next. The first in a process scans
+# the installed fonts' names for the Font list (the only place a dropdown can
+# be declared), so --construct is a process of its own, on this Mac's fonts;
+# it also has InitGL make the log folder through a path with quotes in it.
+if out=$( "$KOTEST" --system-fonts --construct 2>&1 ); then
+	printf '%s\n' "$out" | grep -E 'first constructor|after it' | sed 's/^  ok  */   ok   /'
+else
+	printf '%s\n' "$out" | grep -E 'FAIL' | sed 's/^/      /'
+	fail "kotest --system-fonts --construct"
+fi
 
 #---------------------------------------------------------------------------
 step "Real fonts (this Mac's)"
@@ -265,6 +280,22 @@ if out=$( tools/mutate.sh 2>&1 ); then
 else
 	printf '%s\n' "$out" | grep -E 'FAIL|^mutants' | sed 's/^/   /'
 	fail "a mutant survived -- run tools/mutate.sh"
+fi
+
+#---------------------------------------------------------------------------
+# Arena presets: the XML compiled into the plugin (presets/arena/**.xml) must be
+# what presets/arena.json says, built by the fleet kit in
+# stoatworks-backend/resolume-presets. The kit lives outside this repo, so a
+# machine without the backend checkout skips the check.
+#---------------------------------------------------------------------------
+step "Arena presets"
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	printf '   ok   presets/arena/**.xml agrees with presets/arena.json\n'
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
 fi
 
 #---------------------------------------------------------------------------

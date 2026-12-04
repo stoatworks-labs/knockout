@@ -1,0 +1,196 @@
+{
+  "SW Knockout": {
+    "uid": "KO01",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "kept"
+      },
+      {
+        "name": "Font",
+        "type": "kept"
+      },
+      {
+        "name": "Font File",
+        "type": "unsupported",
+        "valuetype": "ParamFile"
+      },
+      {
+        "name": "Weight",
+        "type": "choice",
+        "options": [
+          "Thin",
+          "Extra Light",
+          "Light",
+          "Regular",
+          "Medium",
+          "Semibold",
+          "Bold",
+          "Extra Bold",
+          "Black"
+        ],
+        "default": "Black",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0,
+          7.0,
+          8.0
+        ],
+        "default_value": 8.0
+      },
+      {
+        "name": "Italic",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Fit",
+        "type": "kept"
+      },
+      {
+        "name": "Size",
+        "type": "kept"
+      },
+      {
+        "name": "Margin",
+        "type": "kept"
+      },
+      {
+        "name": "Align",
+        "type": "kept"
+      },
+      {
+        "name": "Tracking",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25
+      },
+      {
+        "name": "Line Spacing",
+        "type": "kept"
+      },
+      {
+        "name": "Position X",
+        "type": "kept"
+      },
+      {
+        "name": "Position Y",
+        "type": "kept"
+      },
+      {
+        "name": "Rotation",
+        "type": "kept"
+      },
+      {
+        "name": "Zoom",
+        "type": "kept"
+      },
+      {
+        "name": "Zoom X",
+        "type": "kept"
+      },
+      {
+        "name": "Zoom Y",
+        "type": "kept"
+      },
+      {
+        "name": "Grow",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Feather",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Outline",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Reveal",
+        "type": "kept"
+      },
+      {
+        "name": "Reveal Spread",
+        "type": "kept"
+      },
+      {
+        "name": "Reveal Order",
+        "type": "kept"
+      },
+      {
+        "name": "Mask",
+        "type": "choice",
+        "options": [
+          "Inside",
+          "Outside"
+        ],
+        "default": "Inside",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Background",
+        "type": "choice",
+        "options": [
+          "Transparent",
+          "Black",
+          "White",
+          "Colour"
+        ],
+        "default": "Transparent",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Colour",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Colour_Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Colour_Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.10000000149011612
+      },
+      {
+        "name": "Mix",
+        "type": "kept"
+      }
+    ]
+  }
+}

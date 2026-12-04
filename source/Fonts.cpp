@@ -137,12 +137,9 @@ bool ReadDirectory( std::FILE* file, uint32_t faceOffset, Directory& into )
 /// (`preferred`, 16 or 17) over the legacy one (1 or 2), English over not,
 /// Windows over Mac. polyhedral's scoring, with its rule for skipping a
 /// record mostly made of '?' (a Chinese family name next to an English one).
-std::string ReadName( std::FILE* file, const TableRecord& name, uint16_t preferred, uint16_t legacy )
+std::string ReadName( const std::vector< unsigned char >& table, uint16_t preferred, uint16_t legacy )
 {
-	if( name.offset == 0 || name.length < 6 || name.length > 1u << 20 )
-		return {};
-	std::vector< unsigned char > table( name.length );
-	if( !ReadAt( file, static_cast< long >( name.offset ), table.data(), table.size() ) )
+	if( table.size() < 6 )
 		return {};
 	const uint16_t recordCount = ReadU16( table.data() + 2 );
 	const uint16_t storage     = ReadU16( table.data() + 4 );
@@ -194,8 +191,17 @@ bool DescribeAt( std::FILE* file, uint32_t faceOffset, FontFace& face )
 	//Emoji has one, of placeholder boxes, next to 190 MB of sbix pictures.
 	if( ( directory.glyf.offset == 0 && directory.cff.offset == 0 ) || directory.bitmaps )
 		return false;
-	face.family = ReadName( file, directory.name, 16, 1 );
-	face.style  = ReadName( file, directory.name, 17, 2 );
+	//The table read once for both names: the scan runs in the first
+	//constructor, where every read is time a host is waiting on.
+	std::vector< unsigned char > names;
+	if( directory.name.offset != 0 && directory.name.length >= 6 && directory.name.length <= 1u << 20 )
+	{
+		names.resize( directory.name.length );
+		if( !ReadAt( file, static_cast< long >( directory.name.offset ), names.data(), names.size() ) )
+			names.clear();
+	}
+	face.family = ReadName( names, 16, 1 );
+	face.style  = ReadName( names, 17, 2 );
 	if( face.family.empty() )
 		return false;
 	face.weight = 400;
@@ -316,12 +322,22 @@ void ScanDirectory( const std::string& directory, std::vector< FontFace >& into,
 		if( name.empty() || name[ 0 ] == '.' )
 			continue;
 		const std::string full = directory + "/" + name;
-		struct stat info {};
-		if( stat( full.c_str(), &info ) != 0 )
-			continue;
-		if( S_ISDIR( info.st_mode ) )
+		//The entry's own type where the file system gives one, a stat only
+		//for a link or an unknown: a stat of every file was a third of the
+		//first constructor's time (5 of 16 ms for 460 files on macOS 26).
+		bool isDirectory = entry->d_type == DT_DIR;
+		bool isFile      = entry->d_type == DT_REG;
+		if( entry->d_type == DT_LNK || entry->d_type == DT_UNKNOWN )
+		{
+			struct stat info {};
+			if( stat( full.c_str(), &info ) != 0 )
+				continue;
+			isDirectory = S_ISDIR( info.st_mode );
+			isFile      = S_ISREG( info.st_mode );
+		}
+		if( isDirectory )
 			ScanDirectory( full, into, depth + 1 );
-		else if( S_ISREG( info.st_mode ) && HasFontExtension( name ) )
+		else if( isFile && HasFontExtension( name ) )
 			ScanFontFile( full, into );
 	}
 	closedir( dir );

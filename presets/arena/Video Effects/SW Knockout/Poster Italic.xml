@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Poster Italic" uniqueId="KO01" className="SW Knockout">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Knockout" type="DryWetEffect" uniqueTypeId="KO01" uniqueId="8505575356961" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Knockout" type="FFGLEffect" uniqueTypeId="KO01" uniqueId="2826080017984" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamChoice name="Weight" T="FLOAT" default="8" value="7" storeChoices="0"/>
+        <Param name="Italic" T="BOOL" default="0" value="1"/>
+        <ParamRange name="Tracking" T="DOUBLE" default="0.25" value="0.1875">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Grow" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Feather" T="DOUBLE" default="0" value="0">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Outline" T="DOUBLE" default="0" value="0">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Mask" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Background" T="FLOAT" default="0" value="3" storeChoices="0"/>
+        <ParamRange name="Colour" T="DOUBLE" default="1" value="1">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Colour_Green" T="DOUBLE" default="0.6000000238418579" value="0.6">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Colour_Blue" T="DOUBLE" default="0.10000000149011612" value="0.1">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="KO01"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>
