@@ -1,11 +1,14 @@
 # knockout
 
 > **AI-assisted project.** This codebase was created with [Claude](https://claude.com/claude-code)
-> (Anthropic), directed and reviewed by a human author. It has been **loaded into Resolume
-> Arena 7.28.1 on one Mac** and driven there over Arena's REST API rather than by hand:
-> every control changes Arena's output, Mix 0 hands back the clip to the bit, and a saved
-> composition reopens to the same picture, on this Mac's fonts and on a different set. Its
-> Windows build has been through the fleet's Arena gate, on software rendering.
+> (Anthropic), directed and reviewed by a human author. v0.1.0 has been **loaded into
+> Resolume Arena 7.28.1 on one Mac** and driven there over Arena's REST API rather than by
+> hand: every control changes Arena's output, Mix 0 hands back the clip to the bit, and a
+> saved composition reopens to the same picture, on this Mac's fonts and on a different set.
+> v0.1.1 has been loaded in Arena 7.29 on the same Mac, again only over REST: its six presets
+> are listed in Resolume's menu, each recalls exactly, and each was drawn there as a still on
+> a test picture, never watched moving. v0.1.0's Windows build has been through the fleet's
+> Arena gate, on software rendering; v0.1.1 on Windows: WINDOWS_PENDING.
 > Everything else below is measured by an
 > offline harness that drives the real plugin class in a headless GL context on this Mac's
 > GPU. Every pixel of the mask agrees with the test font's own geometry **within 0.0005**,
@@ -14,7 +17,7 @@
 > upright and italic, two variable fonts with overlapping strokes) match stb_truetype's own
 > rasteriser with no pixel in on one side and out on the other. `kotest --negative` re-runs
 > the checks against eight deliberately wrong models, and `tools/mutate.sh` changes one
-> character of the shipped shaders and code twenty-three times. Every one is caught.
+> character of the shipped shaders and code twenty-four times. Every one is caught.
 
 Your words, in any font you have installed, as a mask over the clip, for Resolume
 Arena/Avenue. The clip shows through the letters (**Inside**), or the letters are cut out
@@ -154,16 +157,71 @@ lets you type one) and `\\` is a backslash. Up to 4096 characters are drawn.
 The default is the word KNOCKOUT in Arial Black (Arial, on a machine without it), filling
 the frame, with the clip showing through it on transparency.
 
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu (the dropdown at the top of the effect's panel) has
+six presets for SW Knockout. Knockout has no Preset control, so all six are Arena-only. Each
+sets Mask, Background, Weight, Italic, Grow, Feather, Outline and Tracking, and puts Colour
+back to the default orange:
+
+- **Stencil Black**: *Outside* on *Black*, Weight *Black*, the edge as the font draws it
+  (no Grow, Feather or Outline), Tracking 0. Black letters cut out of the clip.
+- **Neon Outline**: *Inside* on *Black*, *Bold*, Outline 0.03 em with a touch of Feather
+  (slider 0.15) and Tracking +0.05 em. The clip as strokes round the letters.
+- **Soft Glow**: *Inside* on *Transparent*, *Black*, Grow +0.02 em and Feather 0.025 frame
+  heights (slider 0.5). Fat, soft-edged letters over the layers below.
+- **Paper Cut**: *Outside* on *White*, *Black*, Tracking +0.04 em. White letters cut out of
+  the clip.
+- **Poster Italic**: *Inside* on *Colour*, *Extra Bold* and Italic, Tracking −0.05 em. The
+  clip in tight italic letters on orange.
+- **Thin Wide**: *Inside* on *Black*, *Thin*, Tracking +0.3 em. The clip through thin
+  letters spaced wide.
+
+`presets/arena.json` has the exact names and values; the [user guide](docs/USER-GUIDE.md)
+says what each control does. Weight and Italic pick the nearest face the chosen family has,
+so Thin Wide on a family with only a heavy face stays heavy. Colour only shows with
+Background *Colour*, so of the six only Poster Italic shows it.
+
+No preset touches what you've written or how it's framed: Text, Font, Font Name and Font
+File; Fit, Size, Margin, Position X and Y, Rotation, Zoom, Zoom X and Y; Align and Line
+Spacing; Reveal, Reveal Spread and Reveal Order; Mix, and Arena's own Opacity.
+
+There's nothing to install: the first time Arena or Avenue loads Knockout, it writes them
+into `Documents/Resolume Arena/Presets/Video Effects/SW Knockout/` (Avenue's own folders in
+Avenue) before Resolume reads that folder. Loaded anywhere but Resolume, it writes nothing.
+Knockout only replaces a preset it wrote and you haven't changed: edit one and yours stays,
+delete one and it stays gone. Delete the `SW Knockout` folder to get them all back, or set
+`STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
 ## Status
 
-**v0.1.0**, the first release. Loaded into Resolume Arena on one Mac, and on Windows on
-software rendering; everything else is measured offline on one Mac. There's a
+**v0.1.1.** v0.1.0, the first release, came out on 2 November 2026. v0.1.1 adds the
+presets above, and:
+
+- **A word that holds still costs much less GPU time.** Resolume draws each frame two or
+  more times (preview, output, thumbnails), and the letters are now worked out only when
+  something about them changes; Mask, Background, Colour and Mix reuse them. At 4K a held
+  frame drops from 0.6–1.5 ms to about 0.35 ms (see *Cost* below).
+- **It puts back everything of Resolume's OpenGL state it touches**, when it loads, every
+  frame and when it's removed. Before, it could leave the vertex array, buffers or textures
+  changed, and with a host pixel-unpack buffer bound the mask failed to allocate and the
+  picture came out wrong.
+- **The log folder is made without running a shell**, and works when the home folder's path
+  contains a quote.
+- **Loading is a few milliseconds faster**: the font list is read more efficiently. The
+  first instance in a process still reads the installed fonts' names for the Font list
+  (12–15 ms here, once), and inside Resolume it also writes the bundled presets.
+
+v0.1.0 was loaded into Resolume Arena on one Mac, and on Windows on software rendering;
+v0.1.1 has been loaded in Arena 7.29 on the same Mac, for its presets (below); everything
+else is measured offline on one Mac. There's a
 [user guide](https://stoatworks-labs.com/software/knockout/guide/).
 
 ### Measured offline, on macOS
 
 `tools/verify.sh` passes on this machine (Apple M4 Max, macOS 26.4.1) against a fresh
-universal Release build (2 November 2026). The checks run on four test fonts that
+universal Release build (2 November 2026; again for v0.1.1, 4 December 2026, with the rows
+marked below added). The checks run on four test fonts that
 `tools/make-test-font.py` writes, whose every glyph is a shape the harness knows exactly:
 squares, a square with a square hole, two bars crossing, triangles, and a disc of eight
 quadratics. What they establish:
@@ -179,22 +237,44 @@ quadratics. What they establish:
 | `--composite` | Inside and Outside on each Background, at Mix 1, ½ and 0, within **6e-8**; Mix 0 the clip bit for bit |
 | `--fonts`, `--text` | weight matching, italic, Font Name over the list, Font File over both, a missing name kept; the list's values follow each family's name, not its position, and a value from another machine finds its family or the default; escapes, empty text, 5000 characters |
 | `--stb` | the test fonts against stb_truetype's rasteriser: no pixel in on one side and out on the other, area within **0.013%** |
-| `--state`, `--resize` | the host's GL state comes back as it went in; a new raster under a running instance |
+| `--state`, `--resize` | from v0.1.1 over a host with its own program, vertex array, buffers and textures bound: InitGL, every draw and DeInitGL hand all of it back, with and without a pixel-unpack buffer bound, and the picture is a clean context's (16 checks); a new raster under a running instance |
+| `--cache` | from v0.1.1: eight draws of an unchanged frame draw the letters once; each of nineteen changes draws them again only if it moves them (Mask, Background, Colour and Mix don't), and every step's picture is a fresh instance's, bit for bit on the GPU |
+| load cost | from v0.1.1, in a process of its own: the first constructor, which reads the installed fonts' names, 12–15 ms; the five after it under 1 ms each; no constructor makes a folder; InitGL makes the log folder through a path with quotes in it |
 | `--controls` | all **30** controls change the picture |
-| `--real` | this Mac's fonts: Arial Black, Helvetica, STIXGeneral (CFF) upright and italic, the system font and New York (both variable, with 43 and 32 overlapping pieces) against stb_truetype at 720p: no hard disagreement, area within **0.1%**; all 335 families' list values exact in a float, no two alike |
+| `--real` | this Mac's fonts: Arial Black, Helvetica, STIXGeneral (CFF) upright and italic, the system font and New York (both variable, with 43 and 32 overlapping pieces) against stb_truetype at 720p: no hard disagreement, area within **0.1%**; every installed family's list value exact in a float, no two alike |
 | `--negative` | **8** deliberately wrong models (even-odd fill, distance to every piece, a two-pixel ramp, no kerning, Grow inverted, overlaps left in, the centre in float, the harness's own rotation backwards), **8** caught |
-| mutation | **23** one-character mutants of the shipped GLSL and C++, **23** caught |
+| mutation | **24** one-character mutants of the shipped GLSL and C++ (from v0.1.1, one that keeps a stale mask), **24** caught |
+| Arena presets | from v0.1.1: the preset XML compiled in is what `presets/arena.json` says (the preset kit's `build . --check`) |
 | shaders | all 4 compile through `glslc`, not merely through Apple's driver |
 | software renderer | every check above but `--real` passes again on Apple's software renderer |
 | the bundle | universal (`x86_64 arm64`), exports `plugMain`, ad-hoc signs; `oxbow` reports `SW Knockout` / `KO01` / `effect` and renders 120 frames through it |
 
-Cost on the same Mac, GPU finished: the defaults take 0.13 ms a frame at 1080p and 0.57 ms
-at 4K; eight lines of 56 characters 0.29 ms and 0.77 ms; a word zoomed 1000× into a stroke
-0.46 ms and 1.73 ms (`kotest --system-fonts --bench`).
+Cost on the same Mac, 4 December 2026, GPU time by timer query, the output clear included
+(`kotest --system-fonts --bench`). *Held* is the same frame drawn again, as Resolume does
+several times an instant, so the letters are kept; *moving* nudges Rotation every frame, so
+they're worked out every frame:
+
+| | 1080p held | 1080p moving | 4K held | 4K moving |
+| --- | --- | --- | --- | --- |
+| the defaults | 0.04 ms | 0.24 ms | 0.45 ms | 0.73 ms |
+| a word, outlined and feathered | 0.02 ms | 0.11 ms | 0.34 ms | 0.61 ms |
+| a word zoomed 1000× into a stroke | 0.02 ms | 0.29 ms | 0.34 ms | 1.55 ms |
+| eight lines of 56 characters | 0.02 ms | 0.11 ms | 0.32 ms | 0.68 ms |
+
+v0.1.0 worked the letters out on every draw, so its held frame cost what a moving one does:
+0.6–1.5 ms at 4K on the same bench. The GPU is shared with other work, so the figures vary a
+little from run to run.
 
 ### In Resolume Arena, on macOS
 
-Arena 7.28.1 (rev 26535) on the same Mac, 2 November 2026: Knockout as a layer effect over
+**v0.1.1, Arena 7.29 on the same Mac, 4 December 2026**, over Arena's REST API: the plugin
+loaded; all six presets are listed under SW Knockout and each recalls exactly the values
+`presets/arena.json` asks for, read back through the API; and each was drawn there as a
+still on a test picture. None was watched moving, and nothing else of v0.1.1 was tried in
+Arena: the GL state, the kept mask and the log folder are proven by the harness (above),
+not in Resolume.
+
+**v0.1.0**, Arena 7.28.1 (rev 26535) on the same Mac, 2 November 2026: Knockout as a layer effect over
 a 1920×1080 still, driven over Arena's REST API, with the composition's output read back as
 snapshots. Nobody sat at it and nothing was played to anybody.
 
@@ -208,7 +288,7 @@ snapshots. Nobody sat at it and nothing was played to anybody.
   picked from the list (Didot Italic) and for a typed Font Name (Futura Bold Italic,
   *Outside*, on *Colour*).
 - **On another machine's fonts:** Arena relaunched with the plugin reading a folder of six
-  families (`KNOCKOUT_FONT_DIR`) in place of this Mac's 335. Didot Italic, picked from the
+  families (`KNOCKOUT_FONT_DIR`) in place of this Mac's own. Didot Italic, picked from the
   list where it was 56th, came back as Didot Italic, fourth in the short list, the picture
   identical to the bit. Copperplate, which the folder hasn't got, drew Arial Black with a
   warning in the log; Arena's list showed nothing picked, and saving the composition again
@@ -225,6 +305,8 @@ Not tried: Avenue, Knockout as a clip effect, a second real Mac (a different fon
 this one stood in for it), and what it costs per frame inside Arena.
 
 ### On Windows
+
+v0.1.1 on Windows: WINDOWS_PENDING. What follows is v0.1.0.
 
 Built by CI (windows-2022, MSVC, static GLEW from vcpkg) and loaded the way a host loads
 it (`tools/wincheck.ps1`), 2 November 2026: the DLL reports **SW Knockout** / `KO01` /
@@ -261,8 +343,9 @@ at it on Windows.
   tens of pixels off the designer's. It's still a smooth curve; it's just not quite theirs.
   TrueType fonts are quadratics already and have no such error.
 - **Two family names can, rarely, share a list value.** The second of the pair then takes
-  the next number up, so it travels only to machines that have both. With 335 families, as
-  here, about one machine in 300 has such a pair; this one has none (`--real` counts them).
+  the next number up, so it travels only to machines that have both. With a few hundred
+  families installed, about one machine in 300 has such a pair; this one has none (`--real`
+  counts them).
 - **A face is read once per load.** Install a font while Resolume is running and it
   appears in the list next time the plugin loads; Font File reaches it in the meantime.
 
@@ -304,13 +387,19 @@ tools/verify.sh
 
 `tools/verify.sh` is everything: shader hygiene, `glslc`, the test fonts checked against
 their script, a fresh universal build with no warnings, the bundle through `lipo`, its
-plist and oxbow, every check on this GPU and again on Apple's software renderer, this
-Mac's own fonts, the pipe, the negative controls, the mutants and the bench. `CLAUDE.md`
+plist and oxbow, every check on this GPU and again on Apple's software renderer, the load
+cost, this Mac's own fonts, the pipe, the negative controls, the mutants, the Arena presets
+and the bench. `CLAUDE.md`
 lists what each check measures; `AGENTS.md` says why the plugin is built the way it is.
 
 CI (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: on
 macOS, `kotest --offline`, every pixel check on the software renderer and the shaders
 through `glslc`; on Windows, the build and `tools/wincheck.ps1`.
+
+The presets in Resolume's menu are written by hand in `presets/arena.json`.
+`arena_presets.py build .`, from the fleet's preset kit
+(stoatworks-backend/resolume-presets), turns that into the XML under `presets/arena/`,
+which is committed and compiled into the plugin, and `tools/verify.sh` checks it is current.
 
 ## License
 

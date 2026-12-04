@@ -44,15 +44,50 @@ the cubic tolerance, or the order of the parameters (hosts store them by index).
   (against stb_truetype's rasteriser).
 - **Where the text goes**: `--layout` (advances, kerning, tracking, lines, alignment),
   `--fit`, `--transform`, `--reveal`.
-- **The rest**: `--composite` (Inside/Outside × four Backgrounds × Mix), `--state`,
-  `--resize`, `--fonts` (choosing a face), `--text` (escapes, limits), `--controls` (no
-  dead control).
+- **The rest**: `--composite` (Inside/Outside × four Backgrounds × Mix), `--state` (16
+  checks: a host with its own program, vertex array, buffers and textures bound, with and
+  without a pixel-unpack buffer, through InitGL, every draw and DeInitGL; every item handed
+  back and the picture a clean context's), `--resize`, `--fonts` (choosing a face),
+  `--text` (escapes, limits), `--controls` (no dead control), `--cache` (4 checks: an
+  unchanged frame keeps the mask; each of 19 changes redraws it only if it should, and the
+  picture equals a fresh instance's, bit for bit on the GPU, within 1e-4 on software).
+- **Load cost**: `--construct` (4 checks; must run in a process of its own, so the first
+  constructor timed is the process's first): the first constructor, the five after it
+  under 1 ms, no folder made by a constructor, InitGL making the log folder through a path
+  with quotes. `--system-fonts --construct` times this Mac's fonts (verify.sh's "Load cost").
 - **This Mac's fonts**: `--system-fonts --real` (real TrueType, CFF and variable faces
-  against stb_truetype), `--system-fonts --bench`.
+  against stb_truetype), `--system-fonts --bench` (GPU timer-query time per frame, held
+  and moving: held redraws an unchanged frame, moving nudges Rotation every frame).
 - The checks can fail: `./build/kotest --negative` (8 wrong models), `tools/mutate.sh`
-  (23 mutants, ~40 s: one copy, one build, each mutant recompiles one file).
+  (24 mutants, ~40 s: one copy, one build, each mutant recompiles one file).
 - `KOTEST_RENDERER=software` runs any of it on Apple's software renderer.
 - `KOTEST_DUMP=<folder>` makes `--stb` and `--real` write their masks and stb's as PNGs.
+- The Arena presets are current: verify.sh's "Arena presets" step runs the kit's
+  `arena_presets.py build . --check` (path overridable with `ARENA_PRESETS_KIT`; skipped
+  loudly without the backend checkout).
+- The demo's shaders and wasm are still the plugin's: `python3 demo/tools/check_shaders.py`
+  (it leaves `EffectPlugin.cpp` and `ArenaPresets.cpp` out of the wasm's manifest; the
+  wasm links `demo/wasm/arena_presets_stub.cpp` in place of the installer).
+
+## Arena presets
+- SW Knockout (`presets/arena/Video Effects/SW Knockout/`) has six, all Arena-only (there
+  is no Preset control): Stencil Black, Neon Outline, Soft Glow, Paper Cut, Poster Italic,
+  Thin Wide. Ledger `KO01` (`arena_presets_embed(knockout_core … KO01)`).
+- **`presets/arena.json` is hand-written.** Edit it, then
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`
+  for `presets/arena/**.xml`, compiled in by `cmake/ArenaPresets.cmake`. Commit both: the
+  build only embeds the XML. Choices are by option NAME, looked up in
+  `presets/arena-schema.json`; values are the host's 0..1.
+- `keep`: Font, Fit, Size, Margin, Position X/Y, Rotation, Zoom, Zoom X/Y, Reveal, Reveal
+  Spread, Reveal Order, Align, Line Spacing, Mix, Opacity. Text, Font Name and Font File are
+  strings and the About block is text and buttons: never carried.
+- `presets/arena-schema.json` is `arena_presets.py harvest <worktree>` against a running
+  Arena; redo it when a control changes. `check` and `shots` need Arena restarted on the
+  new build (it reads the preset folder once, at startup).
+- `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by the kit's
+  `sync.sh`; edit the master. The constructor calls `installBundled`, which writes only
+  inside Arena/Avenue, once per process, and never deletes: keep preset names stable once
+  shipped. `STOATWORKS_ARENA_PRESETS=off` stops it.
 
 ## Notes
 - **Two passes.** Glyph: one instanced quad per glyph into an R16F mask, MAX blending,
@@ -61,9 +96,18 @@ the cubic tolerance, or the order of the parameters (hosts store them by index).
 - **Pieces** are y-monotonic quadratics (a straight piece flagged), two RGBA32F texels
   each in a texture buffer, uploaded once per face and text. Instances are three texels
   each, rebuilt every frame on the CPU in double.
-- **Fonts**: the scan reads only each face's `name`, `OS/2` and `head` tables; stb_truetype
+- **The mask is cached.** The glyph pass runs only when the instances, the piece table,
+  the raster or the uniforms in `uniforms[]` change (`maskUniforms` is the key). A new
+  uniform the glyph shader reads must go into both, or the mask goes stale. Mask,
+  Background, Colour and Mix are composite-only and reuse it.
+- **`GLState.h` is the fleet's `HostGLState`**, round InitGL, every ProcessOpenGL and
+  DeInitGL, early returns included.
+- **Fonts**: the scan reads only each face's `name`, `OS/2` and `head` tables (the `name`
+  table once per face; directory entries by `d_type`, a stat only for links); stb_truetype
   parses the outlines and kerning of the one face in use. `KNOCKOUT_FONT_DIR` replaces the
-  OS font directories (the harness points it at `tools/fixtures`).
+  OS font directories (the harness points it at `tools/fixtures`). The scan runs in the
+  first constructor (12–15 ms, once per process); inside Resolume that constructor also
+  installs the presets, so never write that it touches no disk.
 - All host parameters are 0..1 and mapped in `Controls.cpp`; options hold the element
   index -- except Font, whose elements hold `FamilyValue` (a hash of the family's name).
   Arena saves an option's element value and never reads back the Font Name the plugin fills

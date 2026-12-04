@@ -19,23 +19,25 @@ Resolume's Beat 002, Beat 004, Beat 006 and Beat 001: the defaults on Black; LIV
 Outside on Colour; Last Orders in Didot Italic with Outline; and Didot's R at Zoom 50 about its
 tail.*
 
-> **Before you rely on this:** it's at **v0.1.0**, the first release, and very early days. It has
-> been loaded into Resolume Arena 7.28.1 on one Mac and driven there over Arena's REST API rather
-> than by hand: every control changes Arena's output and reads back the value it was given, Mix 0
-> is identical to the effect bypassed, to the bit, and a saved composition reopens to the same
-> picture, on that Mac's fonts and on a different set. Everything else is measured by a harness
+> **Before you rely on this:** this is **v0.1.1**, and it's very early days. v0.1.0 has been
+> loaded into Resolume Arena 7.28.1 on one Mac and driven there over Arena's REST API rather than
+> by hand: every control changes Arena's output and reads back the value it was given, Mix 0 is
+> identical to the effect bypassed, to the bit, and a saved composition reopens to the same
+> picture, on that Mac's fonts and on a different set. v0.1.1 has been loaded in Arena 7.29 on the
+> same Mac, again only over REST: its six presets are listed, each recalls exactly, and each was
+> drawn there as a still on a test picture, never watched moving. Everything else is measured by a harness
 > (`kotest`) that drives the plugin's own class in a headless GL context on one Apple Silicon Mac
 > (macOS 26), at two sizes and again on Apple's software renderer. Every pixel of the mask is within
 > 0.0005 of the coverage that the test fonts' own shapes predict; a stroke zoomed 1000 times, on the
 > sixteenth letter of a line, at 4K, is within 0.0018; and six real faces (TrueType and CFF, two of
 > them variable fonts with overlapping strokes) agree with stb_truetype's own rasteriser, with no
-> pixel in on one side and out on the other. Eight models that are wrong on purpose and 23
+> pixel in on one side and out on the other. Eight models that are wrong on purpose and 24
 > one-character changes to the shipped code are all caught.
-> On Windows, the release workflow's own build has been through the fleet's Arena gate on a
+> On Windows, v0.1.0's release build has been through the fleet's Arena gate on a
 > machine with no GPU (Arena 7.27.1, software rendering): it loads, every control arrives as
 > declared, it draws with a font loaded from a file, and every control that can be probed
 > changes Arena's picture. Its installer was run there too, and Arena found the plugin where it
-> had put it.
+> had put it. v0.1.1 on Windows: WINDOWS_PENDING.
 > Nobody has played it in a show, it's never been in Avenue, and nothing was timed inside Resolume.
 > Try it on a spare layer before you put it in a show.
 >
@@ -159,8 +161,8 @@ the list showing nothing picked; save the composition there and it still remembe
 the next machine that has the font. A typed **Font Name** travels as the name itself.
 
 Two family names can, rarely, come out as the same number; the second then takes the next number
-up, and travels only to machines that have both. With 335 families installed, about one machine in
-three hundred has such a pair. Font File travels as a path, so it only works where that path does.
+up, and travels only to machines that have both. With a few hundred families installed, about one
+machine in three hundred has such a pair. Font File travels as a path, so it only works where that path does.
 
 ### What it can and can't read
 
@@ -281,6 +283,50 @@ blend mode and opacity work on the letters alone.
 
 ---
 
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu, the dropdown at the top of the effect's panel, has six
+presets for SW Knockout. Knockout has no Preset control of its own, so all six are Arena-only. Each
+sets **Mask**, **Background**, **Weight**, **Italic**, **Grow**, **Feather**, **Outline** and
+**Tracking**, and puts **Colour** back to the default orange:
+
+- **Stencil Black**: Mask *Outside*, Background *Black*, Weight *Black*, the edge as the font draws
+  it (Grow in the middle, no Feather or Outline) and no Tracking. Black letters cut out of the clip:
+  the plainest stencil.
+- **Neon Outline**: *Inside* on *Black*, Weight *Bold*, Outline 0.15 (0.03 em of stroke), Feather
+  0.15 (a couple of pixels of softness at 1080p) and Tracking +0.05 em, so the strokes don't touch.
+  The clip as glowing lines round the letters, on black.
+- **Soft Glow**: *Inside* on *Transparent*, Weight *Black*, Grow 0.6 (+0.02 em) and Feather 0.5
+  (0.025 frame heights). Fat letters with a soft edge, the clip inside them over the layers below.
+- **Paper Cut**: *Outside* on *White*, Weight *Black*, Tracking +0.04 em. White letters cut out of
+  the clip, as if from card.
+- **Poster Italic**: *Inside* on *Colour*, Weight *Extra Bold* with Italic on, Tracking −0.05 em.
+  The clip inside tight italic letters on orange. Change Colour afterwards for another ground.
+- **Thin Wide**: *Inside* on *Black*, Weight *Thin*, Tracking +0.3 em. The clip through thin
+  letters spaced wide apart.
+
+`presets/arena.json`, in the source, has the exact names and values; the groups above say what each
+value does.
+
+Weight and Italic ask for a face, and get the nearest one the family has (see *The Text group*), so
+Thin Wide on a family with only a heavy face stays heavy, and Poster Italic on a family with no
+italic stays upright. Colour only shows with Background *Colour*, so of the six only Poster Italic
+shows it.
+
+**What they leave alone:** your text and font (Text, Font, Font Name, Font File), the framing (Fit,
+Size, Margin, Position X and Y, Rotation, Zoom, Zoom X and Y), Align and Line Spacing, the reveal
+(Reveal, Reveal Spread, Reveal Order), Mix, and Arena's own Opacity. A preset changes the look of
+the words, never which words or where they are.
+
+There's nothing to install. The first time Arena or Avenue loads Knockout, it writes the six into
+`Documents/Resolume Arena/Presets/Video Effects/SW Knockout/` (Avenue's own folders in Avenue)
+before Resolume reads that folder; loaded in any other host, it writes nothing. It only ever
+replaces a preset it wrote itself and you haven't changed, so edit one and yours stays, delete one
+and it stays gone. Delete the `SW Knockout` folder to get them all back, or set the environment
+variable `STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
+---
+
 ## Recipes
 
 **A title over the show.** Put Knockout on a layer of something bright, leave Background on
@@ -307,17 +353,32 @@ dashboard or from OSC: the size stays put while the words change, which Fit *Fra
 
 ## Performance
 
-Measured by the offline harness on an Apple M4 Max, by GPU timer, with the GPU finished each frame:
+Measured by the offline harness on an Apple M4 Max for v0.1.1, GPU time by timer query, the
+output's clear included. **Held** is the same frame drawn again; **moving** has something about
+the letters change every frame:
 
-| | 1080p | 4K |
-| --- | --- | --- |
-| the defaults (KNOCKOUT, filling the frame) | 0.13 ms | 0.57 ms |
-| eight lines of 56 characters | 0.29 ms | 0.77 ms |
-| a word zoomed 1000 times into a stroke | 0.46 ms | 1.73 ms |
+| | 1080p held | 1080p moving | 4K held | 4K moving |
+| --- | --- | --- | --- | --- |
+| the defaults (KNOCKOUT, filling the frame) | 0.04 ms | 0.24 ms | 0.45 ms | 0.73 ms |
+| a word, outlined and feathered | 0.02 ms | 0.11 ms | 0.34 ms | 0.61 ms |
+| a word zoomed 1000 times into a stroke | 0.02 ms | 0.29 ms | 0.34 ms | 1.55 ms |
+| eight lines of 56 characters | 0.02 ms | 0.11 ms | 0.32 ms | 0.68 ms |
 
-What costs is how many pieces of outline each pixel has to consider: a letter's worth for each
-pixel it covers, fewer where the plugin can rule most of them out. A long text in a fancy face is
-the expensive case. These are macOS figures from the harness; nothing was timed inside Resolume.
+Resolume draws each frame two or more times (for its preview, its output and its thumbnails), and
+from v0.1.1 the letters are worked out only when something about them changes: the text, the font,
+the layout, the transform, the edge or the reveal. Mask, Background, Colour and Mix only change
+how the letters are laid over the clip, so they cost the held figure. Before v0.1.1 every draw
+worked the letters out again, so a word that held still cost 0.6–1.5 ms at 4K every time.
+
+When the letters are worked out, what costs is how many pieces of outline each pixel has to
+consider: a letter's worth for each pixel it covers, fewer where the plugin can rule most of them
+out. A long text in a fancy face is the expensive case. These are macOS figures from the harness,
+on a GPU shared with other work, so they vary a little from run to run; nothing was timed inside
+Resolume.
+
+The first copy of Knockout that Resolume makes reads the names of every installed font for the
+Font list, which took 12–15 ms on the same Mac, once; copies after it take well under a millisecond
+to make.
 
 ---
 
@@ -332,7 +393,13 @@ Windows  %LOCALAPPDATA%\knockout\logs\knockout.YYYY-MM-DD.log
 ```
 
 It records the build, the graphics card and its driver, which shader failed if one did, and which
-font was asked for and not found.
+font was asked for and not found. From v0.1.1 the folder is made even when your home folder's name
+has a quote or an apostrophe in it.
+
+**The letters look wrong, or other layers look wrong after adding it.** From v0.1.1 Knockout puts
+back every piece of Resolume's drawing state it touches, when it loads, every frame and when it's
+removed. Before, it could leave some of it changed, and when Resolume had a pixel-upload buffer
+bound the mask failed and the picture came out wrong. If you see this on v0.1.0, update.
 
 **It isn't in the effects browser.** Check the folder under *Installing*, including the one you gave
 the Windows installer, and that Resolume was restarted.
@@ -364,9 +431,10 @@ edge doing its job at both sides of the stroke at once.
 
 ## Known limits
 
-- **Driven over REST, never by hand.** It's been in Arena on one Mac with every control set from
-  Arena's API and the output read back as snapshots, and in Arena on Windows on software
-  rendering, through the same kind of check. Nobody has sat at it, watched it follow the
+- **Driven over REST, never by hand.** v0.1.0 has been in Arena on one Mac with every control set
+  from Arena's API and the output read back as snapshots, and in Arena on Windows on software
+  rendering, through the same kind of check. v0.1.1 has been in Arena 7.29 on the same Mac for its
+  presets only: listed, recalled and drawn as stills. Nobody has sat at it, watched it follow the
   transport, or timed it there. Never in Avenue, never as a clip effect, never on a Windows
   graphics card.
 - **The inspector shows slider positions**, not ems or degrees. This guide gives the ranges, and
@@ -379,7 +447,8 @@ edge doing its job at both sides of the stroke at once.
 - **Overlapping letters don't add up exactly.** Where two letters' ink overlaps (tight kerning,
   negative Tracking), an edge pixel shared by both can be up to half a pixel's coverage light.
 - **A font is read once per load** (see above).
-- **No presets** (Resolume saves parameter presets itself) and no OpenFX version.
+- **Six presets, all in Resolume's own menu** (see above), and no Preset control of the plugin's
+  own. No OpenFX version.
 
 ---
 
