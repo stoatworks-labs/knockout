@@ -10,7 +10,7 @@ Outside, any installed font, and a mask exact enough to zoom into.
 Released at **v0.1.0** on 2026-11-02. **v0.1.1** adds six Arena-native presets (below) and
 the fixes under "Found for v0.1.1". On macOS, Arena 7.29 has loaded v0.1.1 over its REST
 API, listed and recalled every preset and drawn each as a still; nothing more of v0.1.1 has
-met Resolume. v0.1.1 on Windows: WINDOWS_PENDING.
+met Resolume. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 8 checks and failed none (1 skipped), though the gate couldn't exercise the controls (nothing loaded into Font File).
 
 ## The one idea
 
@@ -229,6 +229,6 @@ Ledger keyed `KO01`.
   what was checked), and through the fleet's Arena gate on win-lab, on software rendering.
   v0.1.1 loaded in Arena 7.29 on the same Mac for its presets only; `HostGLState`, the
   cached mask and the log folder are proven by the harness, not watched in Arena. v0.1.1 on
-  Windows: WINDOWS_PENDING. Never in Avenue, never played by hand, never on a Windows GPU,
+  Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 8 checks and failed none (1 skipped), though the gate couldn't exercise the controls (nothing loaded into Font File). Never in Avenue, never played by hand, never on a Windows GPU,
   never timed inside Resolume.
 - No Preset control (the six presets are Arena-only) and no OpenFX port.

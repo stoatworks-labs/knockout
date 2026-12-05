@@ -37,7 +37,7 @@ tail.*
 > machine with no GPU (Arena 7.27.1, software rendering): it loads, every control arrives as
 > declared, it draws with a font loaded from a file, and every control that can be probed
 > changes Arena's picture. Its installer was run there too, and Arena found the plugin where it
-> had put it. v0.1.1 on Windows: WINDOWS_PENDING.
+> had put it. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 8 checks and failed none (1 skipped), though the gate couldn't exercise the controls (nothing loaded into Font File).
 > Nobody has played it in a show, it's never been in Avenue, and nothing was timed inside Resolume.
 > Try it on a spare layer before you put it in a show.
 >
