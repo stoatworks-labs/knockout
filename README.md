@@ -47,15 +47,15 @@ demo rather than the plugin, and the page says where the two differ. Its pixels 
 
 ## Download
 
-**[v0.1.0](https://github.com/stoatworks-labs/knockout/releases/tag/v0.1.0)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.1](https://github.com/stoatworks-labs/knockout/releases/tag/v0.1.1)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`knockout-0.1.0-macos-universal.dmg`](https://github.com/stoatworks-labs/knockout/releases/download/v0.1.0/knockout-0.1.0-macos-universal.dmg) | 326 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`knockout-macos-universal.zip`](https://github.com/stoatworks-labs/knockout/releases/latest/download/knockout-macos-universal.zip) | 281 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`knockout-0.1.1-macos-universal.dmg`](https://github.com/stoatworks-labs/knockout/releases/download/v0.1.1/knockout-0.1.1-macos-universal.dmg) | 373 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`knockout-macos-universal.zip`](https://github.com/stoatworks-labs/knockout/releases/latest/download/knockout-macos-universal.zip) | 321 KB |
 
 </details>
 
@@ -64,8 +64,8 @@ demo rather than the plugin, and the page says where the two differ. Its pixels 
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`knockout-0.1.0-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/knockout/releases/download/v0.1.0/knockout-0.1.0-windows-x86_64-setup.exe) | 275 KB |
-| x64 · .zip archive | [`knockout-windows-x86_64.zip`](https://github.com/stoatworks-labs/knockout/releases/latest/download/knockout-windows-x86_64.zip) | 174 KB |
+| x64 · .exe installer | [`knockout-0.1.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/knockout/releases/download/v0.1.1/knockout-0.1.1-windows-x86_64-setup.exe) | 318 KB |
+| x64 · .zip archive | [`knockout-windows-x86_64.zip`](https://github.com/stoatworks-labs/knockout/releases/latest/download/knockout-windows-x86_64.zip) | 199 KB |
 
 </details>
 
